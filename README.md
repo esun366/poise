@@ -33,6 +33,14 @@ Progress is saved locally in your browser.
 
 **Gentle mode** offers lower-impact variants with relaxed thresholds — 🪑 chair squats and 🧱 wall push-ups. They earn the same streaks and count toward the same quests (a chair squat is still a squat).
 
+## Guided programs
+
+Follow-along multi-exercise sessions with rest countdowns between segments and a finish bonus: 🌅 Morning Starter (gentle), ⚡ Quick Burn, 🦿 Leg Day, and 🔥 Full Body Blast. Poise auto-advances when you hit each segment's rep target.
+
+## Cardio
+
+Log walks, runs, and rides (distance + duration) for XP — cardio counts toward your streak and has its own daily quests. Distances display in miles or km (toggle in settings). Manual entry for now; the data model is ready for live GPS recording once the app is deployed and installable on a phone.
+
 ## Social: leaderboards & crews
 
 Optional accounts unlock competition — the app works fully offline without one:
@@ -55,7 +63,7 @@ Built with React + TypeScript + Vite. Pose model and WASM load from CDN at runti
 
 ## Roadmap
 
-- Workout programs (guided multi-exercise sessions)
 - Crew challenges (shared weekly goals, head-to-head races)
 - Real-world threshold tuning based on live testing
 - Deployment (the API is a single Node process; any small VPS works)
+- Live GPS cardio tracking (phone PWA, post-deployment)
