@@ -1,7 +1,12 @@
 import type { ExerciseId } from '../exercises/types';
 import { levelFromXp } from './levels';
 import { getQuestDef, questsForDay, type QuestState } from './quests';
-import type { SessionSummary } from './session';
+import {
+  countsForStreak,
+  totalReps,
+  type CardioActivity,
+  type WorkoutEvent,
+} from './session';
 
 export interface Profile {
   xp: number;
@@ -10,12 +15,18 @@ export interface Profile {
     reps: number;
     workouts: number;
     byExercise: Partial<Record<ExerciseId, number>>;
+    cardio: {
+      sessions: number;
+      km: number;
+      minutes: number;
+      byActivity: Partial<Record<CardioActivity, number>>;
+    };
   };
   bestCombo: number;
   /** Daily quest progress; regenerated when the day changes. */
   questDay: string;
   quests: QuestState[];
-  settings: { voiceCues: boolean; sound: boolean };
+  settings: { voiceCues: boolean; sound: boolean; units: 'km' | 'mi' };
 }
 
 const STORAGE_KEY = 'poise-profile-v1';
@@ -29,11 +40,16 @@ function freshProfile(): Profile {
   return {
     xp: 0,
     streak: { count: 0, lastWorkoutDay: '' },
-    totals: { reps: 0, workouts: 0, byExercise: {} },
+    totals: {
+      reps: 0,
+      workouts: 0,
+      byExercise: {},
+      cardio: { sessions: 0, km: 0, minutes: 0, byActivity: {} },
+    },
     bestCombo: 0,
     questDay: '',
     quests: [],
-    settings: { voiceCues: true, sound: true },
+    settings: { voiceCues: true, sound: true, units: 'mi' },
   };
 }
 
@@ -41,7 +57,22 @@ export function loadProfile(): Profile {
   let profile = freshProfile();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) profile = { ...profile, ...(JSON.parse(raw) as Profile) };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Profile>;
+      const fresh = freshProfile();
+      // Deep-merge the nested objects so profiles saved by older versions of
+      // the app pick up newly added fields (e.g. cardio totals, units).
+      profile = {
+        ...fresh,
+        ...parsed,
+        totals: {
+          ...fresh.totals,
+          ...parsed.totals,
+          cardio: { ...fresh.totals.cardio, ...parsed.totals?.cardio },
+        },
+        settings: { ...fresh.settings, ...parsed.settings },
+      } as Profile;
+    }
   } catch {
     // Corrupted storage — start fresh rather than crash.
   }
@@ -63,20 +94,25 @@ export function refreshQuests(profile: Profile): Profile {
   };
 }
 
-export interface SessionEvents {
+export interface WorkoutEvents {
   xpGained: number;
   questXp: number;
+  programBonusXp: number;
   completedQuests: string[];
   leveledUpTo: number | null;
   streak: number;
   streakExtended: boolean;
 }
 
-/** Fold a finished session into the profile; returns events for the summary UI. */
-export function applySession(
+/**
+ * Fold a finished workout (single exercise, program, or cardio) into the
+ * profile; returns events for the summary UI.
+ */
+export function applyWorkout(
   profile: Profile,
-  session: SessionSummary,
-): { profile: Profile; events: SessionEvents } {
+  event: WorkoutEvent,
+  programBonusXp = 0,
+): { profile: Profile; events: WorkoutEvents } {
   const p = structuredClone(refreshQuests(profile));
   const before = levelFromXp(p.xp);
   const day = todayKey();
@@ -88,7 +124,7 @@ export function applySession(
     if (state.completed) continue;
     const def = getQuestDef(state.questId);
     if (!def) continue;
-    state.progress = Math.min(def.target, state.progress + def.progressFrom(session));
+    state.progress = Math.min(def.target, state.progress + def.progressFrom(event));
     if (state.progress >= def.target) {
       state.completed = true;
       questXp += def.xpReward;
@@ -96,9 +132,9 @@ export function applySession(
     }
   }
 
-  // Streak — only meaningful workouts (5+ reps) keep the flame alive.
+  // Streak — only meaningful workouts keep the flame alive.
   let streakExtended = false;
-  if (session.reps.length >= 5 && p.streak.lastWorkoutDay !== day) {
+  if (countsForStreak(event) && p.streak.lastWorkoutDay !== day) {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const yesterdayKey = yesterday.toLocaleDateString('en-CA');
@@ -108,19 +144,35 @@ export function applySession(
   }
 
   // Totals + XP
-  p.xp += session.repXp + questXp;
-  p.totals.reps += session.reps.length;
-  p.totals.workouts += 1;
-  p.totals.byExercise[session.exerciseId] =
-    (p.totals.byExercise[session.exerciseId] ?? 0) + session.reps.length;
-  p.bestCombo = Math.max(p.bestCombo, session.bestCombo);
+  let baseXp: number;
+  if (event.kind === 'strength') {
+    baseXp = event.segments.reduce((s, seg) => s + seg.repXp, 0);
+    p.totals.reps += totalReps(event);
+    p.totals.workouts += 1;
+    for (const seg of event.segments) {
+      p.totals.byExercise[seg.exerciseId] =
+        (p.totals.byExercise[seg.exerciseId] ?? 0) + seg.reps.length;
+      p.bestCombo = Math.max(p.bestCombo, seg.bestCombo);
+    }
+  } else {
+    baseXp = event.cardio.xp;
+    p.totals.workouts += 1;
+    p.totals.cardio.sessions += 1;
+    p.totals.cardio.km += event.cardio.km;
+    p.totals.cardio.minutes += event.cardio.minutes;
+    p.totals.cardio.byActivity[event.cardio.activity] =
+      (p.totals.cardio.byActivity[event.cardio.activity] ?? 0) + event.cardio.km;
+  }
+  const xpGained = baseXp + questXp + programBonusXp;
+  p.xp += xpGained;
 
   const after = levelFromXp(p.xp);
   return {
     profile: p,
     events: {
-      xpGained: session.repXp + questXp,
+      xpGained,
       questXp,
+      programBonusXp,
       completedQuests,
       leveledUpTo: after.level > before.level ? after.level : null,
       streak: p.streak.count,

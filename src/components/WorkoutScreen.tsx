@@ -10,6 +10,10 @@ import { resetCues, speakCue } from '../game/speech';
 
 interface Props {
   exercise: ExerciseDef;
+  /** Program mode: auto-finish once this many reps are counted. */
+  targetReps?: number;
+  /** Label for the manual finish button (default "Finish workout"). */
+  finishLabel?: string;
   onFinish(session: SessionSummary): void;
 }
 
@@ -18,7 +22,7 @@ interface LastRep {
   at: number;
 }
 
-export function WorkoutScreen({ exercise, onFinish }: Props) {
+export function WorkoutScreen({ exercise, targetReps, finishLabel, onFinish }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const trackerRef = useRef(exercise.createTracker());
@@ -29,6 +33,7 @@ export function WorkoutScreen({ exercise, onFinish }: Props) {
   const comboRef = useRef(0);
   const bestComboRef = useRef(0);
   const xpRef = useRef(0);
+  const finishedRef = useRef(false);
 
   const [repCount, setRepCount] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -81,6 +86,12 @@ export function WorkoutScreen({ exercise, onFinish }: Props) {
       setCombo(comboRef.current);
       setSessionXp(xpRef.current);
       setLastRep({ rep, at: ts });
+
+      // Program mode: segment done — give the last rep a beat to land.
+      if (targetReps && repsRef.current.length >= targetReps && !finishedRef.current) {
+        finishedRef.current = true;
+        setTimeout(finish, 900);
+      }
     }
   });
 
@@ -142,7 +153,10 @@ export function WorkoutScreen({ exercise, onFinish }: Props) {
 
             <div className="hud-bottom">
               <div className="rep-counter">
-                <span className="rep-number">{repCount}</span>
+                <span className="rep-number">
+                  {repCount}
+                  {targetReps ? <span className="rep-target"> / {targetReps}</span> : null}
+                </span>
                 <span className="rep-label">reps</span>
               </div>
               <div className={`combo-meter ${combo >= 5 ? 'hot' : ''}`}>
@@ -157,7 +171,7 @@ export function WorkoutScreen({ exercise, onFinish }: Props) {
       <div className="workout-footer">
         <div className="setup-hint">{exercise.setup}</div>
         <button className="btn btn-primary" onClick={finish}>
-          Finish workout
+          {finishLabel ?? 'Finish workout'}
         </button>
       </div>
     </div>

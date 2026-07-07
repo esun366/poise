@@ -1,19 +1,27 @@
 import { useEffect, useState } from 'react';
-import type { ExerciseDef } from './exercises';
+import { getExercise, type ExerciseDef } from './exercises';
 import {
-  applySession,
+  applyWorkout,
   loadProfile,
   refreshQuests,
   saveProfile,
   type Profile,
-  type SessionEvents,
+  type WorkoutEvents,
 } from './game/profile';
-import type { SessionSummary } from './game/session';
+import {
+  cardioXp,
+  type CardioActivity,
+  type SessionSummary,
+  type WorkoutEvent,
+} from './game/session';
 import { fanfare, setSoundEnabled } from './game/sfx';
 import { setVoiceEnabled } from './game/speech';
+import type { ProgramDef } from './programs';
 import { api, getToken, type ApiUser } from './api/client';
 import { HomeScreen } from './components/HomeScreen';
 import { WorkoutScreen } from './components/WorkoutScreen';
+import { ProgramScreen } from './components/ProgramScreen';
+import { CardioScreen } from './components/CardioScreen';
 import { SummaryScreen } from './components/SummaryScreen';
 import { SocialScreen } from './components/SocialScreen';
 
@@ -21,7 +29,14 @@ type Screen =
   | { name: 'home' }
   | { name: 'social' }
   | { name: 'workout'; exercise: ExerciseDef }
-  | { name: 'summary'; exercise: ExerciseDef; session: SessionSummary; events: SessionEvents };
+  | { name: 'program'; program: ProgramDef }
+  | { name: 'cardio'; activity: CardioActivity }
+  | {
+      name: 'summary';
+      segments: SessionSummary[];
+      program?: ProgramDef;
+      events: WorkoutEvents;
+    };
 
 export default function App() {
   const [profile, setProfile] = useState<Profile>(loadProfile);
@@ -43,37 +58,84 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  /** Apply any workout to the profile, celebrate, and sync to the server. */
+  function recordWorkout(event: WorkoutEvent, programBonusXp = 0): WorkoutEvents {
+    const { profile: next, events } = applyWorkout(profile, event, programBonusXp);
+    setProfile(next);
+    if (events.leveledUpTo !== null || events.completedQuests.length > 0) fanfare();
+
+    if (getToken()) {
+      const payload =
+        event.kind === 'strength'
+          ? {
+              exerciseId:
+                event.segments.length > 1 ? 'program' : event.segments[0].exerciseId,
+              reps: event.segments.reduce((s, seg) => s + seg.reps.length, 0),
+              xp: events.xpGained,
+              avgForm: event.segments[0].avgForm,
+            }
+          : {
+              exerciseId: `cardio-${event.cardio.activity}`,
+              reps: 0,
+              xp: events.xpGained,
+              avgForm: 0,
+            };
+      api
+        .postSession(payload)
+        .then((r) => setUser(r.user))
+        .catch(() => {});
+    }
+    return events;
+  }
+
   function startWorkout(exercise: ExerciseDef) {
     setProfile(refreshQuests);
     setScreen({ name: 'workout', exercise });
   }
 
-  function finishWorkout(exercise: ExerciseDef, session: SessionSummary) {
+  function startProgram(program: ProgramDef) {
+    setProfile(refreshQuests);
+    setScreen({ name: 'program', program });
+  }
+
+  function finishSingle(session: SessionSummary) {
     if (session.reps.length === 0) {
       setScreen({ name: 'home' });
       return;
     }
-    const { profile: next, events } = applySession(profile, session);
-    setProfile(next);
-    if (events.leveledUpTo !== null || events.completedQuests.length > 0) fanfare();
-    setScreen({ name: 'summary', exercise, session, events });
-
-    // Sync to the leaderboard if logged in; never block the workout flow on it.
-    if (getToken()) {
-      api
-        .postSession({
-          exerciseId: session.exerciseId,
-          reps: session.reps.length,
-          xp: events.xpGained,
-          avgForm: session.avgForm,
-        })
-        .then((r) => setUser(r.user))
-        .catch(() => {});
-    }
+    const events = recordWorkout({ kind: 'strength', segments: [session], isProgram: false });
+    setScreen({ name: 'summary', segments: [session], events });
   }
 
-  function toggleSetting(key: 'voiceCues' | 'sound') {
-    setProfile((p) => ({ ...p, settings: { ...p.settings, [key]: !p.settings[key] } }));
+  function finishProgram(program: ProgramDef, segments: SessionSummary[], completedAll: boolean) {
+    const withReps = segments.filter((s) => s.reps.length > 0);
+    if (withReps.length === 0) {
+      setScreen({ name: 'home' });
+      return;
+    }
+    const events = recordWorkout(
+      { kind: 'strength', segments: withReps, isProgram: completedAll },
+      completedAll ? program.bonusXp : 0,
+    );
+    setScreen({ name: 'summary', segments: withReps, program, events });
+  }
+
+  function logCardio(activity: CardioActivity, km: number, minutes: number): WorkoutEvents {
+    const rounded = Math.round(km * 100) / 100;
+    return recordWorkout({
+      kind: 'cardio',
+      cardio: { activity, km: rounded, minutes, xp: cardioXp(activity, rounded, minutes) },
+    });
+  }
+
+  function toggleSetting(key: 'voiceCues' | 'sound' | 'units') {
+    setProfile((p) => ({
+      ...p,
+      settings: {
+        ...p.settings,
+        [key]: key === 'units' ? (p.settings.units === 'mi' ? 'km' : 'mi') : !p.settings[key],
+      },
+    }));
   }
 
   return (
@@ -83,6 +145,8 @@ export default function App() {
           profile={profile}
           user={user}
           onStart={startWorkout}
+          onStartProgram={startProgram}
+          onStartCardio={(activity) => setScreen({ name: 'cardio', activity })}
           onToggleSetting={toggleSetting}
           onOpenSocial={() => setScreen({ name: 'social' })}
         />
@@ -99,17 +163,42 @@ export default function App() {
         <WorkoutScreen
           key={screen.exercise.id}
           exercise={screen.exercise}
-          onFinish={(session) => finishWorkout(screen.exercise, session)}
+          onFinish={finishSingle}
+        />
+      )}
+      {screen.name === 'program' && (
+        <ProgramScreen
+          key={screen.program.id}
+          program={screen.program}
+          onFinish={(segments, completedAll) =>
+            finishProgram(screen.program, segments, completedAll)
+          }
+        />
+      )}
+      {screen.name === 'cardio' && (
+        <CardioScreen
+          initialActivity={screen.activity}
+          units={profile.settings.units}
+          onLog={logCardio}
+          onBack={() => setScreen({ name: 'home' })}
         />
       )}
       {screen.name === 'summary' && (
         <SummaryScreen
-          session={screen.session}
+          segments={screen.segments}
+          program={screen.program}
           events={screen.events}
           onDone={() => setScreen({ name: 'home' })}
-          onGoAgain={() => startWorkout(screen.exercise)}
+          onGoAgain={() => {
+            if (screen.program) startProgram(screen.program);
+            else startWorkout(getFirstExercise(screen.segments));
+          }}
         />
       )}
     </div>
   );
+}
+
+function getFirstExercise(segments: SessionSummary[]): ExerciseDef {
+  return getExercise(segments[0].exerciseId);
 }

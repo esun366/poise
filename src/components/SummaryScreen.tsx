@@ -1,21 +1,33 @@
 import { getExercise } from '../exercises';
-import type { SessionEvents } from '../game/profile';
+import type { WorkoutEvents } from '../game/profile';
 import type { SessionSummary } from '../game/session';
+import type { ProgramDef } from '../programs';
 
 interface Props {
-  session: SessionSummary;
-  events: SessionEvents;
+  segments: SessionSummary[];
+  program?: ProgramDef;
+  events: WorkoutEvents;
   onDone(): void;
   onGoAgain(): void;
 }
 
-export function SummaryScreen({ session, events, onDone, onGoAgain }: Props) {
-  const exercise = getExercise(session.exerciseId);
-  const minutes = Math.max(1, Math.round(session.durationMs / 60000));
+export function SummaryScreen({ segments, program, events, onDone, onGoAgain }: Props) {
+  const reps = segments.reduce((s, seg) => s + seg.reps.length, 0);
+  const repXp = segments.reduce((s, seg) => s + seg.repXp, 0);
+  const bestCombo = Math.max(...segments.map((s) => s.bestCombo));
+  const durationMs = segments.reduce((s, seg) => s + seg.durationMs, 0);
+  const minutes = Math.max(1, Math.round(durationMs / 60000));
+  const avgForm =
+    reps === 0
+      ? 0
+      : Math.round(segments.reduce((s, seg) => s + seg.avgForm * seg.reps.length, 0) / reps);
+  const title = program
+    ? `${program.name} complete! ${program.emoji}`
+    : `Workout complete! ${getExercise(segments[0].exerciseId).emoji}`;
 
   return (
     <div className="summary">
-      <h1>Workout complete! {exercise.emoji}</h1>
+      <h1>{title}</h1>
 
       {events.leveledUpTo !== null && (
         <div className="banner level-up">🎉 Level up! You reached level {events.leveledUpTo}</div>
@@ -24,17 +36,32 @@ export function SummaryScreen({ session, events, onDone, onGoAgain }: Props) {
         <div className="banner streak-up">🔥 {events.streak}-day streak!</div>
       )}
 
+      {segments.length > 1 && (
+        <div className="segment-chips">
+          {segments.map((seg, i) => {
+            const ex = getExercise(seg.exerciseId);
+            return (
+              <span key={i} className="segment-chip">
+                {ex.emoji} {seg.reps.length} {ex.name.toLowerCase()}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
       <div className="summary-grid">
         <div className="stat big">
-          <span className="stat-value">{session.reps.length}</span>
-          <span className="stat-label">{exercise.name.toLowerCase()}</span>
+          <span className="stat-value">{reps}</span>
+          <span className="stat-label">
+            {segments.length > 1 ? 'total reps' : getExercise(segments[0].exerciseId).name.toLowerCase()}
+          </span>
         </div>
         <div className="stat big">
-          <span className="stat-value">{session.avgForm}%</span>
+          <span className="stat-value">{avgForm}%</span>
           <span className="stat-label">avg form</span>
         </div>
         <div className="stat big">
-          <span className="stat-value">{session.bestCombo}</span>
+          <span className="stat-value">{bestCombo}</span>
           <span className="stat-label">best combo</span>
         </div>
         <div className="stat big">
@@ -46,8 +73,14 @@ export function SummaryScreen({ session, events, onDone, onGoAgain }: Props) {
       <div className="xp-breakdown">
         <div className="xp-line">
           <span>Rep XP</span>
-          <span>+{session.repXp}</span>
+          <span>+{repXp}</span>
         </div>
+        {events.programBonusXp > 0 && (
+          <div className="xp-line">
+            <span>Program bonus</span>
+            <span>+{events.programBonusXp}</span>
+          </div>
+        )}
         {events.questXp > 0 && (
           <div className="xp-line">
             <span>Quest rewards</span>
@@ -70,11 +103,11 @@ export function SummaryScreen({ session, events, onDone, onGoAgain }: Props) {
         </div>
       )}
 
-      {session.avgForm < 80 && session.reps.length > 0 && (
+      {avgForm < 80 && reps > 0 && (
         <div className="form-tips">
           <h3>Coach's notes</h3>
           <ul>
-            {topIssues(session).map((msg) => (
+            {topIssues(segments).map((msg) => (
               <li key={msg}>{msg}</li>
             ))}
           </ul>
@@ -93,14 +126,16 @@ export function SummaryScreen({ session, events, onDone, onGoAgain }: Props) {
   );
 }
 
-/** The most frequent form issues across the session, most common first. */
-function topIssues(session: SessionSummary): string[] {
+/** The most frequent form issues across all segments, most common first. */
+function topIssues(segments: SessionSummary[]): string[] {
   const counts = new Map<string, { message: string; n: number }>();
-  for (const rep of session.reps) {
-    for (const issue of rep.issues) {
-      const entry = counts.get(issue.id) ?? { message: issue.message, n: 0 };
-      entry.n += 1;
-      counts.set(issue.id, entry);
+  for (const seg of segments) {
+    for (const rep of seg.reps) {
+      for (const issue of rep.issues) {
+        const entry = counts.get(issue.id) ?? { message: issue.message, n: 0 };
+        entry.n += 1;
+        counts.set(issue.id, entry);
+      }
     }
   }
   return [...counts.values()]

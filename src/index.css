@@ -873,3 +873,179 @@ h2 {
   letter-spacing: 0.15em;
   color: var(--accent-2);
 }
+
+/* ---------- Programs ---------- */
+
+.program-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.program-card {
+  background: linear-gradient(135deg, rgba(139, 124, 247, 0.1), var(--bg-card));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.program-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+}
+
+.program-segments {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+
+.program {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.program-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.program-title {
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+
+.program-steps {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.program-step {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-dim);
+}
+
+.program-step.current {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.program-step.done {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.rest-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 40px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.rest-countdown {
+  font-size: 4rem;
+  font-weight: 900;
+  color: var(--accent-2);
+  line-height: 1;
+}
+
+.rest-label {
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 0.8rem;
+}
+
+.rest-next {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: #0e1122;
+  border-radius: var(--radius);
+  padding: 14px 20px;
+  margin: 10px 0;
+  text-align: left;
+  max-width: 460px;
+}
+
+.rest-next-emoji {
+  font-size: 2rem;
+}
+
+.rep-target {
+  font-size: 1.4rem;
+  color: var(--text-dim);
+  font-weight: 700;
+}
+
+/* ---------- Cardio ---------- */
+
+.cardio {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cardio h1 {
+  font-size: 1.5rem;
+}
+
+.cardio-picker {
+  flex-wrap: wrap;
+}
+
+.cardio-picker button {
+  font-size: 1rem;
+  padding: 10px 22px;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.segment-chips {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.segment-chip {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+}

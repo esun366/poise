@@ -1,18 +1,31 @@
-import { GENTLE_EXERCISES, STANDARD_EXERCISES, type ExerciseDef } from '../exercises';
+import { GENTLE_EXERCISES, STANDARD_EXERCISES, getExercise, type ExerciseDef } from '../exercises';
 import { levelFromXp } from '../game/levels';
 import { getQuestDef } from '../game/quests';
 import { todayKey, type Profile } from '../game/profile';
+import type { CardioActivity } from '../game/session';
+import { PROGRAMS, type ProgramDef } from '../programs';
+import { CARDIO_ACTIVITIES } from '../game/cardio';
 import type { ApiUser } from '../api/client';
 
 interface Props {
   profile: Profile;
   user: ApiUser | null;
   onStart(exercise: ExerciseDef): void;
-  onToggleSetting(key: 'voiceCues' | 'sound'): void;
+  onStartProgram(program: ProgramDef): void;
+  onStartCardio(activity: CardioActivity): void;
+  onToggleSetting(key: 'voiceCues' | 'sound' | 'units'): void;
   onOpenSocial(): void;
 }
 
-export function HomeScreen({ profile, user, onStart, onToggleSetting, onOpenSocial }: Props) {
+export function HomeScreen({
+  profile,
+  user,
+  onStart,
+  onStartProgram,
+  onStartCardio,
+  onToggleSetting,
+  onOpenSocial,
+}: Props) {
   const level = levelFromXp(profile.xp);
   const xpPct = Math.round((level.intoLevel / level.toNext) * 100);
   const streakAlive =
@@ -99,6 +112,52 @@ export function HomeScreen({ profile, user, onStart, onToggleSetting, onOpenSoci
       </section>
 
       <section>
+        <h2>Guided programs</h2>
+        <p className="section-note">
+          Follow along — Poise moves you through each exercise with rest breaks in between.
+        </p>
+        <div className="program-grid">
+          {PROGRAMS.map((prog) => (
+            <button key={prog.id} className="program-card" onClick={() => onStartProgram(prog)}>
+              <span className="exercise-emoji">{prog.emoji}</span>
+              <span className="exercise-name">{prog.name}</span>
+              <span className="exercise-tagline">{prog.tagline}</span>
+              <span className="program-segments">
+                {prog.segments
+                  .map((s) => `${s.targetReps} ${getExercise(s.exerciseId).emoji}`)
+                  .join(' · ')}
+              </span>
+              <span className="exercise-xp">finish bonus +{prog.bonusXp} XP</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section>
+        <h2>Cardio</h2>
+        <p className="section-note">
+          Walked, ran, or rode? Log it for XP — it counts toward your streak too.
+        </p>
+        <div className="exercise-grid">
+          {CARDIO_ACTIVITIES.map((a) => (
+            <button key={a.id} className="exercise-card" onClick={() => onStartCardio(a.id)}>
+              <span className="exercise-emoji">{a.emoji}</span>
+              <span className="exercise-name">{a.name}</span>
+              <span className="exercise-tagline">{a.tagline}</span>
+              {profile.totals.cardio.byActivity[a.id] ? (
+                <span className="exercise-xp">
+                  {formatDistance(profile.totals.cardio.byActivity[a.id] ?? 0, profile.settings.units)}{' '}
+                  logged
+                </span>
+              ) : (
+                <span className="exercise-xp">log a session</span>
+              )}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section>
         <h2>Choose your challenge</h2>
         <div className="exercise-grid">
           {STANDARD_EXERCISES.map((ex) => (
@@ -133,6 +192,14 @@ export function HomeScreen({ profile, user, onStart, onToggleSetting, onOpenSoci
             <span className="stat-value">{profile.bestCombo}</span>
             <span className="stat-label">best combo</span>
           </div>
+          {profile.totals.cardio.km > 0 && (
+            <div className="stat">
+              <span className="stat-value">
+                {formatDistance(profile.totals.cardio.km, profile.settings.units)}
+              </span>
+              <span className="stat-label">cardio</span>
+            </div>
+          )}
         </section>
       )}
 
@@ -153,6 +220,14 @@ export function HomeScreen({ profile, user, onStart, onToggleSetting, onOpenSoci
           />
           Voice coach
         </label>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={profile.settings.units === 'mi'}
+            onChange={() => onToggleSetting('units')}
+          />
+          Miles
+        </label>
       </footer>
     </div>
   );
@@ -167,6 +242,11 @@ function ExerciseCard({ ex, onStart }: { ex: ExerciseDef; onStart(ex: ExerciseDe
       <span className="exercise-xp">+{ex.xpPerRep} XP / rep</span>
     </button>
   );
+}
+
+function formatDistance(km: number, units: 'km' | 'mi'): string {
+  const value = units === 'mi' ? km / 1.60934 : km;
+  return `${value.toFixed(1)} ${units}`;
 }
 
 function yesterdayKey(): string {
